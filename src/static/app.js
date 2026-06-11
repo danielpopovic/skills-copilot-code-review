@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const signupForm = document.getElementById("signup-form");
   const activityInput = document.getElementById("activity");
   const closeRegistrationModal = document.querySelector(".close-modal");
+  const announcementBanner = document.getElementById("announcement-banner");
 
   // Search and filter elements
   const searchInput = document.getElementById("activity-search");
@@ -24,6 +25,31 @@ document.addEventListener("DOMContentLoaded", () => {
   const loginForm = document.getElementById("login-form");
   const closeLoginModal = document.querySelector(".close-login-modal");
   const loginMessage = document.getElementById("login-message");
+  const manageAnnouncementsButton = document.getElementById(
+    "manage-announcements-button"
+  );
+  const announcementsModal = document.getElementById("announcements-modal");
+  const closeAnnouncementsModal = document.querySelector(
+    ".close-announcements-modal"
+  );
+  const announcementForm = document.getElementById("announcement-form");
+  const announcementIdInput = document.getElementById("announcement-id");
+  const announcementMessageInput = document.getElementById(
+    "announcement-message"
+  );
+  const announcementStartDateInput = document.getElementById(
+    "announcement-start-date"
+  );
+  const announcementExpirationDateInput = document.getElementById(
+    "announcement-expiration-date"
+  );
+  const announcementCancelEditButton = document.getElementById(
+    "announcement-cancel-edit"
+  );
+  const announcementManagementList = document.getElementById(
+    "announcement-management-list"
+  );
+  const announcementMessageDiv = document.getElementById("announcement-message");
 
   // Activity categories with corresponding colors
   const activityTypes = {
@@ -40,6 +66,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let searchQuery = "";
   let currentDay = "";
   let currentTimeRange = "";
+  let activeAnnouncements = [];
+  let allAnnouncements = [];
 
   // Authentication state
   let currentUser = null;
@@ -146,10 +174,13 @@ document.addEventListener("DOMContentLoaded", () => {
       loginButton.classList.add("hidden");
       userInfo.classList.remove("hidden");
       displayName.textContent = currentUser.display_name;
+      manageAnnouncementsButton.classList.remove("hidden");
     } else {
       loginButton.classList.remove("hidden");
       userInfo.classList.add("hidden");
       displayName.textContent = "";
+      manageAnnouncementsButton.classList.add("hidden");
+      closeAnnouncementsModalHandler();
     }
 
     updateAuthBodyClass();
@@ -245,6 +276,304 @@ document.addEventListener("DOMContentLoaded", () => {
       closeLoginModalHandler();
     }
   });
+
+  function formatAnnouncementDate(isoDate) {
+    if (!isoDate) {
+      return "Starts immediately";
+    }
+
+    const parsedDate = new Date(`${isoDate}T00:00:00`);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return isoDate;
+    }
+
+    return parsedDate.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }
+
+  function renderAnnouncementBanner() {
+    if (!activeAnnouncements.length) {
+      announcementBanner.classList.add("hidden");
+      return;
+    }
+
+    announcementBanner.classList.remove("hidden");
+    announcementBanner.innerHTML = "";
+
+    const track = document.createElement("div");
+    track.className = "announcement-banner-track";
+
+    activeAnnouncements.forEach((announcement) => {
+      const item = document.createElement("article");
+      item.className = "announcement-item";
+
+      const title = document.createElement("strong");
+      title.textContent = "School Announcement";
+
+      const message = document.createElement("p");
+      message.textContent = announcement.message;
+
+      const meta = document.createElement("div");
+      meta.className = "announcement-meta";
+      const startsText = announcement.start_date
+        ? formatAnnouncementDate(announcement.start_date)
+        : "Now";
+      meta.textContent = `Visible from ${startsText} to ${formatAnnouncementDate(
+        announcement.expiration_date
+      )}`;
+
+      item.appendChild(title);
+      item.appendChild(message);
+      item.appendChild(meta);
+      track.appendChild(item);
+    });
+
+    announcementBanner.appendChild(track);
+  }
+
+  async function fetchAnnouncements() {
+    try {
+      const response = await fetch("/announcements");
+      if (!response.ok) {
+        throw new Error("Failed to load announcements");
+      }
+
+      activeAnnouncements = await response.json();
+      renderAnnouncementBanner();
+    } catch (error) {
+      announcementBanner.classList.remove("hidden");
+      announcementBanner.innerHTML =
+        "<p>Announcements are temporarily unavailable.</p>";
+      console.error("Error loading announcements:", error);
+    }
+  }
+
+  function showAnnouncementMessage(text, type) {
+    announcementMessageDiv.textContent = text;
+    announcementMessageDiv.className = `message ${type}`;
+    announcementMessageDiv.classList.remove("hidden");
+
+    setTimeout(() => {
+      announcementMessageDiv.classList.add("hidden");
+    }, 4500);
+  }
+
+  function resetAnnouncementForm() {
+    announcementForm.reset();
+    announcementIdInput.value = "";
+    announcementCancelEditButton.classList.add("hidden");
+    announcementMessageDiv.classList.add("hidden");
+  }
+
+  function renderManagementAnnouncements() {
+    announcementManagementList.innerHTML = "";
+
+    if (!allAnnouncements.length) {
+      announcementManagementList.innerHTML =
+        '<p class="announcement-empty-state">No announcements yet.</p>';
+      return;
+    }
+
+    allAnnouncements.forEach((announcement) => {
+      const item = document.createElement("article");
+      item.className = "announcement-management-item";
+
+      const message = document.createElement("p");
+      message.textContent = announcement.message;
+
+      const meta = document.createElement("div");
+      meta.className = "announcement-management-meta";
+      meta.textContent = `Start: ${
+        announcement.start_date
+          ? formatAnnouncementDate(announcement.start_date)
+          : "Immediate"
+      } | Expires: ${formatAnnouncementDate(announcement.expiration_date)}`;
+
+      const actions = document.createElement("div");
+      actions.className = "announcement-management-actions";
+
+      const editButton = document.createElement("button");
+      editButton.type = "button";
+      editButton.textContent = "Edit";
+      editButton.addEventListener("click", () => {
+        announcementIdInput.value = announcement.id;
+        announcementMessageInput.value = announcement.message;
+        announcementStartDateInput.value = announcement.start_date || "";
+        announcementExpirationDateInput.value = announcement.expiration_date;
+        announcementCancelEditButton.classList.remove("hidden");
+        announcementMessageInput.focus();
+      });
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.textContent = "Delete";
+      deleteButton.style.backgroundColor = "#b42318";
+      deleteButton.addEventListener("click", () => {
+        showConfirmationDialog(
+          "Delete this announcement? This cannot be undone.",
+          async () => {
+            await deleteAnnouncement(announcement.id);
+          }
+        );
+      });
+
+      actions.appendChild(editButton);
+      actions.appendChild(deleteButton);
+      item.appendChild(message);
+      item.appendChild(meta);
+      item.appendChild(actions);
+      announcementManagementList.appendChild(item);
+    });
+  }
+
+  async function fetchManagementAnnouncements() {
+    if (!currentUser) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/announcements/manage?teacher_username=${encodeURIComponent(
+          currentUser.username
+        )}`
+      );
+
+      const data = await response.json();
+      if (!response.ok) {
+        showAnnouncementMessage(
+          data.detail || "Failed to load announcements",
+          "error"
+        );
+        return;
+      }
+
+      allAnnouncements = data;
+      renderManagementAnnouncements();
+    } catch (error) {
+      showAnnouncementMessage("Failed to load announcements", "error");
+      console.error("Error loading managed announcements:", error);
+    }
+  }
+
+  function openAnnouncementsModal() {
+    if (!currentUser) {
+      showMessage("Please sign in to manage announcements.", "error");
+      return;
+    }
+
+    announcementsModal.classList.remove("hidden");
+    setTimeout(() => {
+      announcementsModal.classList.add("show");
+    }, 10);
+    resetAnnouncementForm();
+    fetchManagementAnnouncements();
+  }
+
+  function closeAnnouncementsModalHandler() {
+    if (!announcementsModal) {
+      return;
+    }
+
+    announcementsModal.classList.remove("show");
+    setTimeout(() => {
+      announcementsModal.classList.add("hidden");
+      resetAnnouncementForm();
+    }, 300);
+  }
+
+  async function saveAnnouncement(event) {
+    event.preventDefault();
+
+    if (!currentUser) {
+      showAnnouncementMessage("Authentication required.", "error");
+      return;
+    }
+
+    const payload = {
+      message: announcementMessageInput.value,
+      start_date: announcementStartDateInput.value,
+      expiration_date: announcementExpirationDateInput.value,
+    };
+
+    const announcementId = announcementIdInput.value;
+    const isEdit = Boolean(announcementId);
+
+    const endpoint = isEdit
+      ? `/announcements/${encodeURIComponent(
+          announcementId
+        )}?teacher_username=${encodeURIComponent(currentUser.username)}`
+      : `/announcements?teacher_username=${encodeURIComponent(
+          currentUser.username
+        )}`;
+
+    const method = isEdit ? "PUT" : "POST";
+
+    try {
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        showAnnouncementMessage(data.detail || "Save failed", "error");
+        return;
+      }
+
+      resetAnnouncementForm();
+      showAnnouncementMessage(
+        isEdit ? "Announcement updated." : "Announcement created.",
+        "success"
+      );
+      await fetchManagementAnnouncements();
+      await fetchAnnouncements();
+    } catch (error) {
+      showAnnouncementMessage("Save failed. Please try again.", "error");
+      console.error("Error saving announcement:", error);
+    }
+  }
+
+  async function deleteAnnouncement(announcementId) {
+    if (!currentUser) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/announcements/${encodeURIComponent(
+          announcementId
+        )}?teacher_username=${encodeURIComponent(currentUser.username)}`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      const data = await response.json();
+      if (!response.ok) {
+        showAnnouncementMessage(data.detail || "Delete failed", "error");
+        return;
+      }
+
+      resetAnnouncementForm();
+      showAnnouncementMessage("Announcement deleted.", "success");
+      await fetchManagementAnnouncements();
+      await fetchAnnouncements();
+    } catch (error) {
+      showAnnouncementMessage("Delete failed. Please try again.", "error");
+      console.error("Error deleting announcement:", error);
+    }
+  }
+
+  manageAnnouncementsButton.addEventListener("click", openAnnouncementsModal);
+  closeAnnouncementsModal.addEventListener("click", closeAnnouncementsModalHandler);
+  announcementForm.addEventListener("submit", saveAnnouncement);
+  announcementCancelEditButton.addEventListener("click", resetAnnouncementForm);
 
   // Handle login form submission
   loginForm.addEventListener("submit", async (event) => {
@@ -671,6 +1000,8 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("click", (event) => {
     if (event.target === registrationModal) {
       closeRegistrationModalHandler();
+    } else if (event.target === announcementsModal) {
+      closeAnnouncementsModalHandler();
     }
   });
 
@@ -864,5 +1195,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // Initialize app
   checkAuthentication();
   initializeFilters();
+  fetchAnnouncements();
   fetchActivities();
 });
